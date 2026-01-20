@@ -1,0 +1,282 @@
+﻿<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tavo Store | Cloud Edition</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Importamos Firebase desde CDN -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getFirestore, doc, setDoc, onSnapshot, updateDoc, enableIndexedDbPersistence } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+        // CONFIGURACIÓN DE FIREBASE
+        // IMPORTANTE: Debes reemplazar estos valores con los que te da Firebase Console
+        const firebaseConfig = {
+            apiKey: "AIzaSyBQwVbcCO2GHCHKL5EoEOG9Jo3ZAXGAy2o",
+            authDomain: "tavostore-4dedf.firebaseapp.com",
+            projectId: "tavostore-4dedf",
+            storageBucket: "tavostore-4dedf.firebasestorage.app",
+            messagingSenderId: "265905383641",
+            appId: "1:265905383641:web:c88634159d29ddaa8f36c8"
+        };
+
+        let db;
+        let isConfigured = firebaseConfig.apiKey !== "AIzaSyBQwVbcCO2GHCHKL5EoEOG9Jo3ZAXGAy2o";
+
+        if (isConfigured) {
+            const app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            
+            // Habilitar persistencia offline para evitar el error de 10s si la conexión es lenta
+            enableIndexedDbPersistence(db).catch((err) => {
+                console.warn("Persistencia fallida:", err.code);
+            });
+        }
+
+        window.db = db;
+        window.isConfigured = isConfigured;
+        window.firestore = { doc, setDoc, onSnapshot, updateDoc };
+    </script>
+
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #09090b; color: white; margin: 0; overflow-x: hidden; }
+        .glass-card { background: rgba(24, 24, 27, 0.6); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.08); transition: all 0.3s ease; }
+        .glass-card:hover { border-color: rgba(59, 130, 246, 0.4); }
+        .admin-input { background: rgba(0, 0, 0, 0.4); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 0.75rem; padding: 0.6rem 1rem; color: white; width: 100%; outline: none; }
+        .admin-input:focus { border-color: #3b82f6; }
+        .badge-stock { background: rgba(34, 197, 94, 0.15); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.2); }
+        .badge-order { background: rgba(249, 115, 22, 0.15); color: #fb923c; border: 1px solid rgba(249, 115, 22, 0.2); }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        const App = () => {
+            const [view, setView] = useState('store');
+            const [isLogged, setIsLogged] = useState(false);
+            const [data, setData] = useState(null);
+            const [error, setError] = useState(null);
+
+            useEffect(() => {
+                if (!window.isConfigured) {
+                    setError("Firebase no configurado. Por favor, ingresa tus credenciales en el código.");
+                    return;
+                }
+
+                const storeRef = window.firestore.doc(window.db, "tavo_store", "main_data");
+
+                const unsubscribe = window.firestore.onSnapshot(storeRef, 
+                    (docSnap) => {
+                        if (docSnap.exists()) {
+                            setData(docSnap.data());
+                        } else {
+                            const initialData = {
+                                rate: 61.50,
+                                settings: { logo: "TAVO STORE", whatsapp: "584249649769", banner: "assets/1000975368.jpg" },
+                                products: [
+                                    { id: 1, name: "Smartwatch Ultra", price: 45, img: "assets/1000975366.png", category: "Relojes", status: "stock" },
+                                    { id: 2, name: "Audífonos Pro", price: 25, img: "assets/1000975362.png", category: "Audio", status: "order" }
+                                ]
+                            };
+                            window.firestore.setDoc(storeRef, initialData);
+                        }
+                    }, 
+                    (err) => {
+                        console.error("Firestore Error:", err);
+                        setError("Error de conexión con la base de datos. Revisa las reglas de Firestore.");
+                    }
+                );
+                return () => unsubscribe();
+            }, []);
+
+            const updateCloud = async (newData) => {
+                try {
+                    const storeRef = window.firestore.doc(window.db, "tavo_store", "main_data");
+                    await window.firestore.updateDoc(storeRef, newData);
+                } catch (e) {
+                    alert("Error al guardar: " + e.message);
+                }
+            };
+
+            if (error) return (
+                <div className="h-screen flex flex-col items-center justify-center p-10 text-center">
+                    <div className="bg-red-500/20 text-red-400 p-6 rounded-3xl border border-red-500/30 max-w-md">
+                        <h2 className="font-black mb-2 uppercase italic">Error de Conexión</h2>
+                        <p className="text-sm opacity-80">{error}</p>
+                    </div>
+                </div>
+            );
+
+            if (!data) return (
+                <div className="h-screen flex items-center justify-center">
+                    <div className="flex flex-col items-center gap-4">
+                        <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+                        <span className="text-[10px] font-black uppercase tracking-[0.3em] animate-pulse">Cargando Nube...</span>
+                    </div>
+                </div>
+            );
+
+            const formatBs = (price) => (price * data.rate).toLocaleString('es-VE', { minimumFractionDigits: 2 });
+
+            const StoreView = () => (
+                <div className="pb-20">
+                    <header className="relative h-[60vh] flex items-center justify-center text-center overflow-hidden">
+                        <img src={data.settings.banner} className="absolute inset-0 w-full h-full object-cover opacity-30 scale-110" alt="Banner" />
+                        <div className="absolute inset-0 bg-gradient-to-t from-[#09090b] via-transparent to-transparent"></div>
+                        <div className="relative z-10">
+                            <h1 className="text-6xl md:text-9xl font-black italic uppercase tracking-tighter drop-shadow-2xl">{data.settings.logo}</h1>
+                            <div className="mt-6 flex justify-center gap-4">
+                                <div className="bg-zinc-900/80 backdrop-blur px-6 py-2 rounded-full border border-white/10">
+                                    <span className="text-[10px] font-black text-blue-400 uppercase tracking-widest">Tasa BCV: Bs. {data.rate.toFixed(2)}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </header>
+
+                    <main className="max-w-7xl mx-auto px-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10 -mt-10 relative z-20">
+                        {data.products.map(p => (
+                            <div key={p.id} className="glass-card rounded-[2.5rem] overflow-hidden flex flex-col group">
+                                <div className="aspect-[4/5] bg-zinc-900 relative overflow-hidden">
+                                    <img src={p.img} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" alt={p.name} />
+                                    <div className={`absolute top-6 left-6 px-4 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest shadow-lg ${p.status === 'stock' ? 'badge-stock' : 'badge-order'}`}>
+                                        {p.status === 'stock' ? 'En Stock' : 'Bajo Pedido'}
+                                    </div>
+                                </div>
+                                <div className="p-8 flex flex-col flex-1">
+                                    <span className="text-[9px] font-black uppercase text-blue-500 tracking-widest mb-2">{p.category}</span>
+                                    <h3 className="text-2xl font-bold mb-6 tracking-tight">{p.name}</h3>
+                                    <div className="mt-auto flex justify-between items-end">
+                                        <div>
+                                            <p className="text-3xl font-black italic">${p.price}</p>
+                                            <p className="text-[10px] text-zinc-500 font-bold uppercase mt-1">Bs. {formatBs(p.price)}</p>
+                                        </div>
+                                        <button 
+                                            onClick={() => window.open(`https://wa.me/${data.settings.whatsapp}?text=Hola! Me interesa el producto: ${p.name}`)}
+                                            className="bg-white text-black px-8 py-3.5 rounded-2xl font-black text-[10px] uppercase tracking-tighter hover:bg-blue-600 hover:text-white transition-all transform hover:scale-105"
+                                        >
+                                            Pedir
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        ))}
+                    </main>
+                </div>
+            );
+
+            const AdminView = () => {
+                const [pass, setPass] = useState("");
+                if (!isLogged) return (
+                    <div className="h-screen flex items-center justify-center p-6 bg-black">
+                        <div className="glass-card p-12 rounded-[3rem] w-full max-w-sm text-center border-blue-900/20">
+                            <h2 className="font-black mb-8 uppercase tracking-[0.4em] text-xs text-blue-500 italic">Gestión Nube</h2>
+                            <input type="password" placeholder="Contraseña" className="admin-input mb-6 text-center" onChange={e => setPass(e.target.value)} onKeyDown={e => e.key === 'Enter' && pass === "tavo2026" && setIsLogged(true)} />
+                            <button onClick={() => pass === "tavo2026" ? setIsLogged(true) : alert("Acceso Denegado")} className="w-full bg-blue-600 py-4 rounded-2xl font-black text-[10px] uppercase tracking-widest">Acceder</button>
+                        </div>
+                    </div>
+                );
+
+                return (
+                    <div className="max-w-6xl mx-auto px-6 py-32">
+                        <div className="flex justify-between items-center mb-16">
+                            <h2 className="text-4xl font-black italic uppercase tracking-tighter">Panel <span className="text-blue-500">Cloud</span></h2>
+                            <button onClick={() => {
+                                const newP = { id: Date.now(), name: "Nuevo Producto", price: 0, img: "", status: "stock", category: "General" };
+                                updateCloud({ products: [newP, ...data.products] });
+                            }} className="bg-blue-600 px-8 py-4 rounded-2xl font-black text-[10px] uppercase tracking-widest shadow-lg shadow-blue-900/20 hover:scale-105 transition-transform">
+                                + Añadir Producto
+                            </button>
+                        </div>
+                        
+                        <div className="glass-card p-8 rounded-[2rem] mb-12 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 border-white/5">
+                            <div>
+                                <label className="text-[9px] uppercase font-black text-zinc-500 mb-2 block tracking-widest">Tasa BCV</label>
+                                <input type="number" className="admin-input" value={data.rate} onChange={e => updateCloud({ rate: parseFloat(e.target.value) || 0 })} />
+                            </div>
+                            <div>
+                                <label className="text-[9px] uppercase font-black text-zinc-500 mb-2 block tracking-widest">WhatsApp</label>
+                                <input className="admin-input" value={data.settings.whatsapp} onChange={e => updateCloud({ 'settings.whatsapp': e.target.value })} />
+                            </div>
+                            <div>
+                                <label className="text-[9px] uppercase font-black text-zinc-500 mb-2 block tracking-widest">Banner URL</label>
+                                <input className="admin-input" value={data.settings.banner} onChange={e => updateCloud({ 'settings.banner': e.target.value })} />
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-6">
+                            {data.products.map((p, index) => (
+                                <div key={p.id} className="glass-card p-8 rounded-[2rem] flex flex-col lg:flex-row gap-6 items-center border-white/5">
+                                    <div className="w-24 h-24 rounded-2xl overflow-hidden shrink-0 bg-black">
+                                        <img src={p.img} className="w-full h-full object-cover" onError={(e) => e.target.src='https://placehold.co/200'} />
+                                    </div>
+                                    <div className="flex-1 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 w-full">
+                                        <input className="admin-input" placeholder="Nombre" value={p.name} onChange={e => {
+                                            const newProds = [...data.products];
+                                            newProds[index].name = e.target.value;
+                                            updateCloud({ products: newProds });
+                                        }} />
+                                        <input className="admin-input" type="number" placeholder="Precio" value={p.price} onChange={e => {
+                                            const newProds = [...data.products];
+                                            newProds[index].price = parseFloat(e.target.value) || 0;
+                                            updateCloud({ products: newProds });
+                                        }} />
+                                        <select className="admin-input" value={p.status} onChange={e => {
+                                            const newProds = [...data.products];
+                                            newProds[index].status = e.target.value;
+                                            updateCloud({ products: newProds });
+                                        }}>
+                                            <option value="stock">Stock</option>
+                                            <option value="order">Pedido</option>
+                                        </select>
+                                        <div className="flex gap-2">
+                                            <input className="admin-input flex-1 text-[10px]" placeholder="Imagen URL" value={p.img} onChange={e => {
+                                                const newProds = [...data.products];
+                                                newProds[index].img = e.target.value;
+                                                updateCloud({ products: newProds });
+                                            }} />
+                                            <button className="bg-red-500/10 text-red-500 p-3 rounded-xl hover:bg-red-500 hover:text-white transition-all" onClick={() => {
+                                                if(confirm("¿Eliminar?")) {
+                                                    const newProds = data.products.filter(item => item.id !== p.id);
+                                                    updateCloud({ products: newProds });
+                                                }
+                                            }}>X</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                );
+            };
+
+            return (
+                <div className="min-h-screen">
+                    <nav className="fixed top-0 w-full z-[100] bg-zinc-950/60 backdrop-blur-xl px-8 py-5 flex justify-between items-center border-b border-white/5">
+                        <span className="font-black italic text-xl uppercase tracking-tighter cursor-pointer" onClick={() => setView('store')}>{data.settings.logo}</span>
+                        <button onClick={() => setView(view === 'admin' ? 'store' : 'admin')} className="text-[9px] font-black uppercase tracking-[0.3em] text-zinc-400 hover:text-blue-500 border border-white/5 px-5 py-2 rounded-full bg-white/5">
+                            {view === 'admin' ? 'Ver Tienda' : 'Administrador'}
+                        </button>
+                    </nav>
+                    {view === 'store' ? <StoreView /> : <AdminView />}
+                    <footer className="py-20 text-center border-t border-white/5 opacity-40">
+                        <p className="text-[10px] font-black uppercase tracking-[0.5em] italic">© 2026 {data.settings.logo}</p>
+                    </footer>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
